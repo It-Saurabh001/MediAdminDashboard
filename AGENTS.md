@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+
+- Keep the pharmacy admin preview as a single state-driven screen in the home route until live pharmacy APIs are connected; this keeps the supplied navigation usable without inventing a server contract.
