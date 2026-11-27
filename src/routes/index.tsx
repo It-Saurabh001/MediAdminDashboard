@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity,
@@ -47,7 +47,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import pharmacyShield from "@/assets/pharmacy-shield.png.asset.json";
+import appIcon from "@/assets/app-icon.png";
+import { PageHeading } from "@/components/page-heading";
+import { AuthPage, authScreens, type AuthScreen } from "@/components/screens/auth-screens";
+import { EditProduct } from "@/components/screens/edit-product";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -69,7 +72,8 @@ type Screen =
   | "Batches" | "Batch details" | "Stock purchase" | "Stock adjustment" | "Stock movements"
   | "Order details" | "Prescription" | "Invoice" | "Sales history"
   | "Customers" | "Customer details" | "Edit customer" | "Admins" | "Admin details"
-  | "Suppliers" | "Supplier details" | "Audit log" | "My profile" | "Settings & about";
+  | "Suppliers" | "Supplier details" | "Audit log" | "My profile" | "Settings & about"
+  | "Edit product" | AuthScreen;
 
 type MainTab = "Dashboard" | "Products" | "Orders" | "Inventory" | "More";
 
@@ -115,6 +119,15 @@ const menuGroups: { title: string; items: { label: Screen; subtitle: string; ico
   { title: "Workspace", items: [{ label: "Audit log", subtitle: "Recent changes", icon: FileClock }, { label: "My profile", subtitle: "Account & security", icon: ShieldCheck }, { label: "Settings & about", subtitle: "Preferences · v1.4.0", icon: Settings2 }] },
 ];
 
+// Pages without an in-app button can be previewed by URL until the API drives them.
+const hashScreens: Record<string, Screen> = {
+  "#splash": "Splash", "#login": "Login", "#otp": "Verify OTP", "#forgot-password": "Forgot password",
+  "#reset-password": "Reset password", "#signup": "Create account", "#blocked": "Account blocked",
+  "#update": "Update required", "#edit-product": "Edit product",
+};
+
+const isAuthScreen = (screen: Screen): screen is AuthScreen => (authScreens as readonly string[]).includes(screen);
+
 function PharmacyApp() {
   const [screen, setScreen] = useState<Screen>("Dashboard");
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -139,6 +152,17 @@ function PharmacyApp() {
   }), [orders, query, orderFilter]);
 
   const openScreen = (next: Screen) => { setScreen(next); setQuery(""); setNotice(""); };
+  useEffect(() => {
+    const showHashScreen = () => {
+      const next = hashScreens[window.location.hash];
+      if (next) { setScreen(next); setNotice(""); }
+    };
+    showHashScreen();
+    window.addEventListener("hashchange", showHashScreen);
+    return () => window.removeEventListener("hashchange", showHashScreen);
+  }, []);
+  // Like a page load, every new screen starts at the top without animating there.
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [screen]);
   const openProduct = (product: Product) => { setSelectedProduct(product); openScreen("Product details"); };
   const openOrder = (order: Order) => { setSelectedOrder(order); openScreen("Order details"); };
   const setOrderStatus = (status: Order["status"]) => {
@@ -147,14 +171,26 @@ function PharmacyApp() {
     setNotice(`Order ${selectedOrder.id} marked ${status.toLowerCase()}.`);
   };
 
+  if (isAuthScreen(screen)) {
+    return <AuthPage screen={screen} notice={notice} go={(next, message = "") => { openScreen(next); setNotice(message); }} />;
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="brand-lockup">
-          <img src={pharmacyShield.url} alt="GreenShield Pharmacy" className="brand-logo" />
+          <img src={appIcon} alt="GreenShield Pharmacy" className="brand-logo" />
           <div><div className="brand-name">GreenShield</div><div className="brand-subtitle">PHARMACY ADMIN</div></div>
         </div>
+        <nav className="top-nav" aria-label="Workspace">
+          {bottomTabs.map(({ name, icon: Icon }) => (
+            <Button key={name} variant="ghost" className="nav-button" data-active={activeTab === name} onClick={() => openScreen(name)} aria-current={activeTab === name ? "page" : undefined}>
+              <Icon size={17} /><span>{name}</span>{name === "Orders" && <span className="nav-badge">8</span>}
+            </Button>
+          ))}
+        </nav>
         <div className="header-actions">
+          <span className="online-dot" role="img" aria-label="Pharmacy open · All systems normal" title="Pharmacy open · All systems normal" />
           <span className="header-date">Monday, 16 November 2026</span>
           <Button variant="ghost" size="icon" aria-label="Notifications" onClick={() => setNotice("You’re all caught up on notifications.")}><Bell size={18} /></Button>
           <span className="avatar-initials" aria-label="Admin profile">AS</span>
@@ -162,17 +198,6 @@ function PharmacyApp() {
       </header>
 
       <div className="app-layout">
-        <aside className="side-nav">
-          <div className="side-label">Workspace</div>
-          {bottomTabs.map(({ name, icon: Icon }) => (
-            <Button key={name} variant="ghost" className="nav-button" data-active={activeTab === name} onClick={() => openScreen(name)}>
-              <Icon size={18} /><span className="nav-text">{name}</span>{name === "Orders" && <span className="nav-badge">8</span>}
-            </Button>
-          ))}
-          <div className="side-spacer" />
-          <div className="online-status"><span className="online-dot" />Pharmacy open · All systems normal</div>
-        </aside>
-
         <main className="main-content">
           {notice && <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-border bg-green-soft px-3 py-2 text-xs text-foreground" role="status"><span>{notice}</span><Button variant="ghost" size="icon" aria-label="Dismiss message" onClick={() => setNotice("")}><X size={14} /></Button></div>}
           {screen === "Dashboard" && <Dashboard openScreen={openScreen} products={products} orders={orders} />}
@@ -182,6 +207,7 @@ function PharmacyApp() {
           {screen === "More" && <MoreMenu openScreen={openScreen} />}
           {screen === "Add product" && <ProductForm onBack={() => openScreen("Products")} onSave={(product) => { setProducts((current) => [product, ...current]); openScreen("Products"); setNotice(`${product.name} added to products.`); }} />}
           {screen === "Product details" && <ProductDetail product={selectedProduct} openScreen={openScreen} onBack={() => openScreen("Products")} />}
+          {screen === "Edit product" && <EditProduct key={selectedProduct.code} product={selectedProduct} onBack={() => openScreen("Product details")} onDeactivate={() => { openScreen("Product details"); setNotice(`${selectedProduct.name} deactivated.`); }} onSave={(changes) => { const updated = { ...selectedProduct, ...changes }; setProducts((list) => list.map((product) => product.code === updated.code ? updated : product)); setSelectedProduct(updated); openScreen("Product details"); setNotice(`${updated.name} saved.`); }} />}
           {screen === "Order details" && <OrderDetail order={selectedOrder} onBack={() => openScreen("Orders")} onStatus={setOrderStatus} openScreen={openScreen} />}
           {screen === "Barcode scanner" && <Scanner onBack={() => openScreen("Products")} onFound={() => openProduct(products[0])} />}
           {screen === "Reports" && <Reports openScreen={openScreen} />}
@@ -202,7 +228,7 @@ function PharmacyApp() {
           {screen === "Suppliers" && <PeopleList title="Suppliers" subtitle="Your pharmacy’s trusted stock partners." icon={Truck} search={query} setSearch={setQuery} openDetails={() => openScreen("Supplier details")} actionLabel="Add supplier" />}
           {screen === "Supplier details" && <GenericForm title="Supplier details" onBack={() => openScreen("Suppliers")} onSave={() => { openScreen("Suppliers"); setNotice("Supplier details saved."); }} fields={["Supplier name", "Contact person", "Phone number", "Email address", "GST number", "Address"]} />}
           {screen === "Audit log" && <AuditLog onBack={() => openScreen("More")} />}
-          {screen === "My profile" && <Profile onBack={() => openScreen("More")} onLogout={() => { openScreen("Dashboard"); setNotice("You’ve been signed out of this preview."); }} />}
+          {screen === "My profile" && <Profile onBack={() => openScreen("More")} onLogout={() => { openScreen("Login"); setNotice("You’ve been signed out of this preview."); }} />}
           {screen === "Settings & about" && <Settings onBack={() => openScreen("More")} />}
         </main>
       </div>
@@ -212,10 +238,6 @@ function PharmacyApp() {
       </nav>
     </div>
   );
-}
-
-function PageHeading({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
-  return <div className="page-heading"><div><h1 className="page-title">{title}</h1>{description && <p className="page-description">{description}</p>}</div>{children && <div className="heading-actions">{children}</div>}</div>;
 }
 
 function Dashboard({ openScreen, products, orders }: { openScreen: (screen: Screen) => void; products: Product[]; orders: Order[] }) {
@@ -228,7 +250,7 @@ function Dashboard({ openScreen, products, orders }: { openScreen: (screen: Scre
   ];
   return <>
     <PageHeading title="Dashboard" description="Here’s what’s happening at your pharmacy today." ><Button variant="outline" size="sm" onClick={() => openScreen("Reports")}><CalendarDays size={15} />This week<ChevronDown size={14} /></Button></PageHeading>
-    <section className="dashboard-welcome"><div className="welcome-copy"><p className="welcome-eyebrow">Monday · 16 November 2026</p><h2 className="welcome-title">Good morning, Admin</h2><p className="welcome-description">Your pharmacy is running smoothly. Here’s your daily snapshot.</p></div><img src={pharmacyShield.url} alt="" className="welcome-logo" /></section>
+    <section className="dashboard-welcome"><div className="welcome-copy"><p className="welcome-eyebrow">Monday · 16 November 2026</p><h2 className="welcome-title">Good morning, Admin</h2><p className="welcome-description">Your pharmacy is running smoothly. Here’s your daily snapshot.</p></div><img src={appIcon} alt="" className="welcome-logo" /></section>
     <div className="stats-grid">{stats.map(({ title, value, foot, icon: Icon, tone, target }) => <button className="stat-card" key={title} onClick={() => openScreen(target)}><div className="stat-top"><span className="stat-label">{title}</span><span className={`stat-icon ${tone}`}><Icon size={16} /></span></div><div className="stat-bottom"><span className="stat-value">{value}</span><span className="stat-foot">{foot}</span></div></button>)}</div>
     <div className="section-row"><h2 className="section-title">Today at a glance</h2><span className="section-note">Updated just now</span></div>
     <div className="stats-grid">
@@ -346,7 +368,7 @@ function Prescription({ onBack, onVerify }: { onBack: () => void; onVerify: () =
 }
 
 function Invoice({ order, onBack }: { order: Order; onBack: () => void }) {
-  return <><PageHeading title="Invoice" description="Sales receipt for this completed order."><Button variant="outline" size="icon" aria-label="Back to order" onClick={onBack}><ArrowLeft size={16} /></Button><Button variant="outline" size="sm" onClick={() => window.print()}><FileText size={14} />Print</Button></PageHeading><section className="panel"><div className="panel-body detail-card"><div className="mb-5 flex items-center gap-3"><img src={pharmacyShield.url} alt="" className="brand-logo" /><div><h2 className="panel-title">GreenShield Pharmacy</h2><div className="section-note">Tax invoice · GST registered</div></div></div><div className="detail-grid mb-5"><div className="detail-field"><div className="detail-label">Invoice number</div><div className="detail-value">INV-{order.id.slice(-4)}-2026</div></div><div className="detail-field"><div className="detail-label">Customer</div><div className="detail-value">{order.customer}</div></div></div><div className="activity-row"><div className="activity-copy"><div className="activity-name">{order.items}</div><div className="activity-meta">Quantity and medicine details</div></div><span className="activity-price">₹{order.amount}</span></div><div className="activity-row"><span className="activity-copy">GST included</span><span className="activity-price">₹{(order.amount * 0.05).toFixed(2)}</span></div><div className="mt-4 flex justify-between border-t border-border pt-4 text-sm font-bold"><span>Total paid</span><span>₹{order.amount}</span></div></div></section></>;
+  return <><PageHeading title="Invoice" description="Sales receipt for this completed order."><Button variant="outline" size="icon" aria-label="Back to order" onClick={onBack}><ArrowLeft size={16} /></Button><Button variant="outline" size="sm" onClick={() => window.print()}><FileText size={14} />Print</Button></PageHeading><section className="panel"><div className="panel-body detail-card"><div className="mb-5 flex items-center gap-3"><img src={appIcon} alt="" className="brand-logo" /><div><h2 className="panel-title">GreenShield Pharmacy</h2><div className="section-note">Tax invoice · GST registered</div></div></div><div className="detail-grid mb-5"><div className="detail-field"><div className="detail-label">Invoice number</div><div className="detail-value">INV-{order.id.slice(-4)}-2026</div></div><div className="detail-field"><div className="detail-label">Customer</div><div className="detail-value">{order.customer}</div></div></div><div className="activity-row"><div className="activity-copy"><div className="activity-name">{order.items}</div><div className="activity-meta">Quantity and medicine details</div></div><span className="activity-price">₹{order.amount}</span></div><div className="activity-row"><span className="activity-copy">GST included</span><span className="activity-price">₹{(order.amount * 0.05).toFixed(2)}</span></div><div className="mt-4 flex justify-between border-t border-border pt-4 text-sm font-bold"><span>Total paid</span><span>₹{order.amount}</span></div></div></section></>;
 }
 
 function SalesHistory({ orders, query, setQuery, openOrder }: { orders: Order[]; query: string; setQuery: (value: string) => void; openOrder: (order: Order) => void }) {
@@ -371,7 +393,7 @@ function AuditLog({ onBack }: { onBack: () => void }) {
 }
 
 function Profile({ onBack, onLogout }: { onBack: () => void; onLogout: () => void }) {
-  return <><PageHeading title="My profile" description="Your administrator account and security."><Button variant="outline" size="icon" aria-label="Back to menu" onClick={onBack}><ArrowLeft size={16} /></Button></PageHeading><section className="panel"><div className="panel-body detail-card"><div className="mb-5 flex items-center gap-3"><span className="avatar-initials size-12 text-sm">AS</span><div><h2 className="panel-title">Ananya Singh</h2><div className="section-note mt-1">Super administrator</div></div></div><div className="detail-grid">{[["Email address", "ananya@greenshield.in"], ["Phone", "+91 98765 01234"], ["Last signed in", "Today · 8:42 AM"], ["Account status", "Active"]].map(([label, value]) => <div className="detail-field" key={label}><div className="detail-label">{label}</div><div className="detail-value">{value}</div></div>)}</div><div className="form-actions"><Button variant="outline" onClick={() => setTimeout(() => alert("Password update is available when connected to your pharmacy service."), 0)}>Change password</Button><Button variant="destructive" onClick={onLogout}><LogOut size={14} />Log out</Button></div></div></section></>;
+  return <><PageHeading title="My profile" description="Your administrator account and security."><Button variant="outline" size="icon" aria-label="Back to menu" onClick={onBack}><ArrowLeft size={16} /></Button></PageHeading><section className="panel"><div className="panel-body detail-card"><div className="mb-5 flex items-center gap-3"><span className="avatar-initials size-12 text-sm">AS</span><div><h2 className="panel-title">Ananya Singh</h2><div className="section-note mt-1">Super administrator</div></div></div><div className="detail-grid">{[["Email address", "ananya@greenshield.in"], ["Phone", "+91 98765 01234"], ["Last signed in", "Today · 8:42 AM"], ["Account status", "Active"], ["Sign-in method", "Password + Google"]].map(([label, value]) => <div className="detail-field" key={label}><div className="detail-label">{label}</div><div className="detail-value">{value}</div></div>)}</div><div className="form-actions"><Button variant="outline" onClick={() => setTimeout(() => alert("Password update is available when connected to your pharmacy service."), 0)}>Change password</Button><Button variant="destructive" onClick={onLogout}><LogOut size={14} />Log out</Button></div></div></section></>;
 }
 
 function Settings({ onBack }: { onBack: () => void }) {
