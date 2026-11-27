@@ -1,32 +1,100 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+*
+!*/
 
-node_modules
-dist
-dist-ssr
-.output
-.vinxi
-.tanstack/**
-.nitro
+# --- Public project files ---
+!.gitignore
+!LICENSE
+!README.md
+!screenshots/
+!screenshots/**
+
+# --- Project config files ---
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json
+!vite.config.ts
+!vitest.config.ts
+!eslint.config.js
+!components.json
+!.prettierrc
+!.prettierignore
+!.env.example
+
+# --- Lovable project link ---
+!.lovable/
+!.lovable/project.json
+
+# --- Web app source ---
+!src/
+!src/**
+!public/
+!public/**
+
+# --- Keep internal documentation private ---
+*.md
+!README.md
+
+# --- Secrets and private configuration ---
+.env
+.env.*
+!.env.example
+*.env
 *.local
-
-# Wrangler / Cloudflare
-.wrangler/
 .dev.vars
+secrets.*
+*.pem
+*.key
+*.p12
+*.pfx
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
+# --- Dependencies and other package manager lockfiles ---
+node_modules/
+**/node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# --- Build outputs and caches ---
+dist/
+dist-ssr/
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+.wrangler/
+coverage/
+*.tsbuildinfo
+
+# --- IDE files ---
+.idea/
+*.iml
+.vscode/
+.claude/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Temporary files ---
+*.log
+logs/
+*.tmp
+*.bak
 *.sw?
+
+# --- Private docs and handoff files ---
+docs/
+**/docs/
+response.md
+project.md
+roadmap.md
+CLAUDE.md
