@@ -6,7 +6,7 @@ export function PageHeading({
   children,
 }: {
   title: string;
-  description?: string;
+  description?: string | undefined;
   children?: ReactNode;
 }) {
   return (

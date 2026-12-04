@@ -31,4 +31,4 @@ use the editor.
 
 ## Project architecture
 
-- Keep the pharmacy admin preview as a single state-driven screen in the home route until live pharmacy APIs are connected; this keeps the supplied navigation usable without inventing a server contract.
+- The admin app is one state-driven screen in the home route; screens live in `src/components/screens` and call the Medi Manage API through `src/lib/api.ts`.
