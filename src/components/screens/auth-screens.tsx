@@ -1,7 +1,16 @@
 // Sign-in and account state pages (endpoints in response.md).
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, KeyRound, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import appIcon from "@/assets/app-icon.png";
 import { GoogleButton } from "@/components/google-button";
@@ -26,6 +35,13 @@ type Props = {
   go: (next: AuthScreen | "Dashboard", message?: string) => void;
 };
 
+type ContentProps = {
+  screen: AuthScreen;
+  go: (next: AuthScreen | "Dashboard", message?: string, isError?: boolean) => void;
+  pending: Pending;
+  setPending: (next: Pending) => void;
+};
+
 /** The account waiting for its OTP, or the email a reset code was sent to. */
 type Pending = { accountId?: string; email?: string };
 
@@ -38,6 +54,66 @@ function Field({
     <div className="form-field">
       <label htmlFor={id}>{label}</label>
       <input id={id} name={id} required {...input} />
+    </div>
+  );
+}
+
+function PasswordField({
+  label,
+  id,
+  ...input
+}: { label: string; id: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  return (
+    <div className="form-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="password-field">
+        <input id={id} name={id} required {...input} type={visible ? "text" : "password"} />
+        <button
+          type="button"
+          aria-label={visible ? "Hide password" : "Show password"}
+          onClick={() => setVisible(!visible)}
+        >
+          <Icon size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Six boxes drawn over one real input, so paste, autofill and screen readers keep working. */
+function OtpField({ label, autoFocus = false }: { label: string; autoFocus?: boolean }) {
+  const [code, setCode] = useState("");
+  return (
+    <div className="otp-field">
+      <label htmlFor="otp">{label}</label>
+      <div className="otp-boxes">
+        {Array.from({ length: 6 }, (_, index) => (
+          <span key={index} aria-hidden data-active={index === Math.min(code.length, 5)}>
+            {code[index]}
+          </span>
+        ))}
+        <input
+          id="otp"
+          name="otp"
+          required
+          autoFocus={autoFocus}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          title="Enter all 6 digits"
+          value={code}
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+          onSelect={(event) => {
+            // The caret is invisible, so keep it after the last digit.
+            const input = event.currentTarget;
+            const end = input.value.length;
+            if (input.selectionStart === input.selectionEnd && input.selectionEnd !== end)
+              input.setSelectionRange(end, end);
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -58,7 +134,7 @@ function AuthForm({
   };
   return (
     <form onSubmit={submit}>
-      <fieldset disabled={busy} aria-busy={busy} className="flex flex-col gap-3">
+      <fieldset disabled={busy} aria-busy={busy} className="flex flex-col gap-4">
         {children}
       </fieldset>
     </form>
@@ -75,22 +151,15 @@ function AuthCard({
   children?: ReactNode;
 }) {
   return (
-    <section className="panel w-full max-w-md">
-      <div className="panel-body detail-card">
-        <h1 className="detail-title mb-1">{title}</h1>
-        <p className="mb-5 text-xs text-muted-foreground">{description}</p>
-        {children}
-      </div>
+    <section>
+      <h1 className="auth-title">{title}</h1>
+      <p className="auth-description">{description}</p>
+      {children}
     </section>
   );
 }
 
-function AuthContent({
-  screen,
-  go,
-  pending,
-  setPending,
-}: Omit<Props, "notice"> & { pending: Pending; setPending: (next: Pending) => void }) {
+function AuthContent({ screen, go, pending, setPending }: ContentProps) {
   const config = useQuery({
     queryKey: ["/app-config"],
     queryFn: () => request<AppConfig>("/app-config", { auth: false }),
@@ -112,7 +181,7 @@ function AuthContent({
         : code === "ADMIN_ACCOUNT_NOT_REGISTERED"
           ? "Create account"
           : screen;
-    go(next, google ? googleErrorMessage(error) : errorText(error));
+    go(next, google ? googleErrorMessage(error) : errorText(error), true);
   };
   const attempt = async (task: () => Promise<void>, google = false) => {
     try {
@@ -155,7 +224,7 @@ function AuthContent({
   const resetPassword = (data: FormData) =>
     attempt(async () => {
       if (data.get("new-password") !== data.get("confirm-password"))
-        return go("Reset password", "Passwords do not match.");
+        return go("Reset password", "Passwords do not match.", true);
       await post("/auth/password-reset/confirm", {
         email: text(data, "email"),
         otp: text(data, "otp"),
@@ -214,32 +283,21 @@ function AuthContent({
 
   switch (screen) {
     case "Splash":
-      return (
-        <AuthCard title="GreenShield Pharmacy" description="Loading your pharmacy workspace…">
-          <div className="flex justify-center">
-            <span
-              className="size-8 animate-spin rounded-full border-2 border-border border-t-primary"
-              role="status"
-              aria-label="Loading"
-            />
-          </div>
-        </AuthCard>
-      );
+      return null;
     case "Login":
       return (
-        <AuthCard title="Admin sign in" description="Sign in to manage your pharmacy.">
+        <AuthCard title="Welcome back" description="Sign in to your admin account.">
           <AuthForm onSubmit={signIn}>
             <Field
               label="Email address"
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="ananya@greenshield.in"
+              placeholder="name@example.com"
             />
-            <Field
+            <PasswordField
               label="Password"
               id="password"
-              type="password"
               autoComplete="current-password"
               placeholder="Your password"
             />
@@ -256,10 +314,11 @@ function AuthContent({
               <ShieldCheck size={15} />
               Sign in
             </Button>
+            <div className="auth-divider">or</div>
             <GoogleButton
               text="signin_with"
               onToken={signInWithGoogle}
-              onError={(message) => go("Login", message)}
+              onError={(message) => go("Login", message, true)}
             />
             <Button variant="ghost" size="sm" type="button" onClick={() => go("Create account")}>
               New administrator? Create account
@@ -274,15 +333,7 @@ function AuthContent({
           description="Enter the code sent to your email. It expires in 5 minutes."
         >
           <AuthForm onSubmit={verify}>
-            <Field
-              label="6-digit code"
-              id="otp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="000000"
-            />
+            <OtpField label="6-digit code" autoFocus />
             <Button type="submit">
               <Check size={15} />
               Verify and continue
@@ -306,7 +357,7 @@ function AuthContent({
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="ananya@greenshield.in"
+              placeholder="name@example.com"
             />
             <Button type="submit">
               <KeyRound size={15} />
@@ -329,29 +380,19 @@ function AuthContent({
               type="email"
               defaultValue={pending.email}
               autoComplete="email"
-              placeholder="ananya@greenshield.in"
+              placeholder="name@example.com"
             />
-            <Field
-              label="Reset code"
-              id="otp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="000000"
-            />
-            <Field
+            <OtpField label="Reset code" />
+            <PasswordField
               label="New password"
               id="new-password"
-              type="password"
               autoComplete="new-password"
               minLength={8}
               placeholder="At least 8 characters"
             />
-            <Field
+            <PasswordField
               label="Confirm new password"
               id="confirm-password"
-              type="password"
               autoComplete="new-password"
               minLength={8}
               placeholder="Repeat new password"
@@ -377,7 +418,7 @@ function AuthContent({
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="name@greenshield.in"
+              placeholder="name@example.com"
             />
             <Field
               label="Phone number (optional)"
@@ -387,10 +428,9 @@ function AuthContent({
               required={false}
               placeholder="+91 98765 43210"
             />
-            <Field
+            <PasswordField
               label="Password"
               id="password"
-              type="password"
               autoComplete="new-password"
               minLength={8}
               placeholder="At least 8 characters"
@@ -425,7 +465,7 @@ function AuthContent({
             <GoogleButton
               text="signup_with"
               onToken={signUpWithGoogle}
-              onError={(message) => go("Create account", message)}
+              onError={(message) => go("Create account", message, true)}
             />
             {backToLogin}
           </AuthForm>
@@ -453,28 +493,43 @@ function AuthContent({
 
 export function AuthPage({ screen, notice, go }: Props) {
   const [pending, setPending] = useState<Pending>({});
+  const [isError, setIsError] = useState(false);
   // A reload loses the pending sign-in, so there is nothing to verify.
   const shown = screen === "Verify OTP" && !pending.accountId ? "Login" : screen;
+
+  if (shown === "Splash") {
+    return (
+      <main className="auth-splash" role="status" aria-label="Loading">
+        <img src={appIcon} alt="SKPharma" />
+      </main>
+    );
+  }
   return (
-    <div className="app-shell">
-      <main className="flex min-h-svh flex-col items-center justify-center gap-5 px-4 py-8">
-        <div className="brand-lockup">
-          <img src={appIcon} alt="GreenShield Pharmacy" className="brand-logo" />
-          <div>
-            <div className="brand-name">GreenShield</div>
-            <div className="brand-subtitle">PHARMACY ADMIN</div>
-          </div>
+    <div className="auth-shell">
+      <aside className="auth-brand">
+        <img src={appIcon} alt="" />
+        <p className="auth-brand-name">SKPharma</p>
+        <p>Stock, orders and sales for your pharmacy, in one place.</p>
+      </aside>
+      <main className="auth-main">
+        <div className="auth-panel">
+          {notice && (
+            <div className="auth-notice" data-error={isError} role={isError ? "alert" : "status"}>
+              {notice}
+            </div>
+          )}
+          {/* key resets typed values when moving between forms */}
+          <AuthContent
+            key={shown}
+            screen={shown}
+            go={(next, message, error = false) => {
+              setIsError(error);
+              go(next, message);
+            }}
+            pending={pending}
+            setPending={setPending}
+          />
         </div>
-        {notice && (
-          <div
-            className="w-full max-w-md rounded-lg border border-border bg-green-soft px-3 py-2 text-xs text-foreground"
-            role="status"
-          >
-            {notice}
-          </div>
-        )}
-        {/* key resets typed values when moving between forms */}
-        <AuthContent key={shown} screen={shown} go={go} pending={pending} setPending={setPending} />
       </main>
     </div>
   );

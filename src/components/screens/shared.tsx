@@ -1,6 +1,12 @@
 // Data hooks and small building blocks shared by every screen.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronRight, Search, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/page-heading";
@@ -60,8 +66,27 @@ export const moment = (iso: string) =>
 export const isoDaysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
-export function useApi<T>(path: string, query?: Query, enabled = true) {
-  return useQuery({ queryKey: [path, query], queryFn: () => request<T>(path, { query }), enabled });
+/** `keep` shows the previous result while a changed filter loads. */
+export function useApi<T>(path: string, query?: Query, enabled = true, keep = false) {
+  return useQuery({
+    queryKey: [path, query],
+    queryFn: () => request<T>(path, { query }),
+    enabled,
+    ...(keep ? { placeholderData: keepPreviousData } : {}),
+  });
+}
+
+export function Avatar({ name, image }: { name: string; image: string | null | undefined }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  return (
+    <span className="avatar">
+      {image && image !== broken ? (
+        <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBroken(image)} />
+      ) : (
+        name.trim().charAt(0).toUpperCase()
+      )}
+    </span>
+  );
 }
 
 export function useList<T>(path: string, query: Query = {}) {
@@ -305,6 +330,7 @@ export function Stat({
   icon: Icon,
   tone = "",
   onClick,
+  children,
 }: {
   title: string;
   value: ReactNode;
@@ -312,6 +338,7 @@ export function Stat({
   icon?: LucideIcon | undefined;
   tone?: string | undefined;
   onClick?: (() => void) | undefined;
+  children?: ReactNode;
 }) {
   const content = (
     <>
@@ -327,6 +354,7 @@ export function Stat({
         <span className="stat-value">{value}</span>
         {foot && <span className="stat-foot">{foot}</span>}
       </div>
+      {children}
     </>
   );
   return onClick ? (

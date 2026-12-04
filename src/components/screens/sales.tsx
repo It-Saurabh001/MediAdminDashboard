@@ -4,10 +4,11 @@ import {
   AlertCircle,
   ArrowRight,
   BadgeIndianRupee,
-  BarChart3,
   Boxes,
+  Check,
   Clock3,
   FileText,
+  PackageCheck,
   PackageSearch,
   Pill,
   Plus,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import appIcon from "@/assets/app-icon.png";
+import { Donut, Meter, MiniBars, SalesChart } from "@/components/charts";
 import {
   request,
   type Invoice,
@@ -70,195 +72,264 @@ function OrderRow({ order, go }: { order: Order; go: Go }) {
   );
 }
 
-function SalesChart({ days }: { days: SalesDay[] }) {
-  const dates = Array.from({ length: 7 }, (_, index) => isoDaysAgo(6 - index));
-  const values = dates.map((date) => days.find((item) => item.day === date)?.revenue ?? 0);
-  const peak = Math.max(...values, 1);
-  const points = values.map(
-    (value, index) => [34 + index * 77.6, 120 - (value / peak) * 100] as const,
-  );
-  const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x} ${y}`).join(" ");
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+const ranges = { "7 days": 6, "30 days": 29, "90 days": 89 } as const;
+type Range = keyof typeof ranges;
+type SalesTotals = { from: string; to: string; orders: number; quantity: number; revenue: number };
+
+function OrderStatus({ summary, go }: { summary: Summary; go: Go }) {
+  const sold = useApi<Order[]>("/orders", { status: "sold", limit: 1 });
+  const cancelled = useApi<Order[]>("/orders", { status: "cancelled", limit: 1 });
+  const returned = useApi<Order[]>("/orders", { status: "returned", limit: 1 });
+  const loading = [sold, cancelled, returned].find((query) => !query.data) ?? sold;
+  const slice = (label: string, value: number | undefined, color: string) => ({
+    label,
+    value: value ?? 0,
+    color,
+    onClick: () => go("Orders", { filter: label.toLowerCase() }),
+  });
   return (
-    <svg
-      className="sales-chart"
-      viewBox="0 0 520 150"
-      role="img"
-      aria-label={`Sales over the last 7 days, peak ${money(Math.max(...values))}`}
-    >
-      {[24, 56, 88, 120].map((y) => (
-        <line key={y} className="chart-grid-line" x1="30" y1={y} x2="505" y2={y} />
-      ))}
-      <path className="chart-line" d={line} />
-      {points.map(([x, y], index) => (
-        <circle key={dates[index]} cx={x} cy={y} r="3" fill="var(--primary)">
-          <title>{`${day(dates[index])}: ${money(values[index])}`}</title>
-        </circle>
-      ))}
-      {dates.map((date, index) => (
-        <text key={date} className="chart-label" x={24 + index * 77.6} y="145">
-          {new Date(date).toLocaleDateString("en-IN", { weekday: "short" })}
-        </text>
-      ))}
-    </svg>
+    <Status query={loading}>
+      <Donut
+        unit="orders"
+        slices={[
+          slice("Sold", sold.data?.pagination?.total, "#0a8f57"),
+          slice("Approved", summary.approved_orders, "#2a78d6"),
+          slice("Pending", summary.pending_orders, "#e09a1a"),
+          slice("Returned", returned.data?.pagination?.total, "#7a6bd0"),
+          slice("Cancelled", cancelled.data?.pagination?.total, "#d64545"),
+        ]}
+      />
+    </Status>
   );
 }
 
-export function Dashboard({ go }: ScreenProps) {
-  const summary = useApi<Summary>("/dashboard/summary");
-  const week = useApi<SalesDay[]>("/reports/sales", {
-    from: isoDaysAgo(6),
-    to: isoDaysAgo(0),
+function SalesPanels({ go }: { go: Go }) {
+  const [range, setRange] = useState<Range>("30 days");
+  const length = ranges[range];
+  const period = { from: isoDaysAgo(length), to: isoDaysAgo(0) };
+  const sales = useApi<SalesDay[]>(
+    "/reports/sales",
+    { ...period, group_by: "day", limit: 100 },
+    true,
+    true,
+  );
+  const before = useApi<SalesDay[]>("/reports/sales", {
+    from: isoDaysAgo(length * 2 + 1),
+    to: isoDaysAgo(length + 1),
     group_by: "day",
-    limit: 7,
+    limit: 1,
   });
-  const recent = useApi<Order[]>("/orders", { limit: 3, sort: "created_at", order: "desc" });
-  const data = summary.data?.data;
+  const best = useApi<TopProduct[]>(
+    "/reports/top-products",
+    { ...period, sort: "quantity", order: "desc", limit: 5 },
+    true,
+    true,
+  );
+  const totals = sales.data?.summary as SalesTotals | undefined;
+  const previous = (before.data?.summary as SalesTotals | undefined)?.revenue;
+  const change =
+    totals && previous && !sales.isPlaceholderData
+      ? Math.round((totals.revenue / previous - 1) * 100)
+      : null;
+  const most = Math.max(...(best.data?.data ?? []).map((item) => item.quantity), 1);
   return (
     <>
-      <Heading title="Dashboard" description="Here’s what’s happening at your pharmacy today.">
-        <Button variant="outline" size="sm" onClick={() => go("Reports")}>
-          <BarChart3 size={15} />
-          Reports
-        </Button>
-      </Heading>
-      <section className="dashboard-welcome">
-        <div className="welcome-copy">
-          <p className="welcome-eyebrow">
-            {new Date().toLocaleDateString("en-IN", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
-          <h2 className="welcome-title">Welcome back</h2>
-          <p className="welcome-description">Here’s your daily snapshot.</p>
-        </div>
-        <img src={appIcon} alt="" className="welcome-logo" />
-      </section>
-      <Status query={summary}>
-        {data && (
-          <>
-            <div className="stats-grid">
-              <Stat
-                title="Total products"
-                value={data.products}
-                icon={Pill}
-                onClick={() => go("Products")}
-              />
-              <Stat
-                title="Pending orders"
-                value={data.pending_orders}
-                foot={`${data.approved_orders} approved`}
-                icon={ShoppingCart}
-                tone="teal"
-                onClick={() => go("Orders", { filter: "pending" })}
-              />
-              <Stat
-                title="Today’s sales"
-                value={money(data.today_sales_total)}
-                foot={`${data.today_sales_count} sales`}
-                icon={BadgeIndianRupee}
-                onClick={() => go("Sales history")}
-              />
-              <Stat
-                title="Out of stock"
-                value={data.out_of_stock}
-                icon={Boxes}
-                tone="amber"
-                onClick={() => go("Inventory", { filter: "Out of stock" })}
-              />
-            </div>
-            <div className="section-row">
-              <h2 className="section-title">Inventory alerts</h2>
-            </div>
-            <div className="alert-list">
-              <button
-                className="alert-item"
-                onClick={() => go("Inventory", { filter: "Near expiry" })}
-              >
-                <span className="alert-label">
-                  <Clock3 size={15} />
-                  Expiring within {data.near_expiry_days} days
-                </span>
-                <span className="alert-count">{data.near_expiry_batches} batches</span>
-              </button>
-              <button
-                className="alert-item red"
-                onClick={() => go("Inventory", { filter: "Expired" })}
-              >
-                <span className="alert-label">
-                  <AlertCircle size={15} />
-                  Expired
-                </span>
-                <span className="alert-count">{data.expired_batches} batches</span>
-              </button>
-              <button
-                className="alert-item blue"
-                onClick={() => go("Inventory", { filter: "Low stock" })}
-              >
-                <span className="alert-label">
-                  <PackageSearch size={15} />
-                  Running low
-                </span>
-                <span className="alert-count">{data.low_stock} products</span>
-              </button>
-            </div>
-          </>
-        )}
-      </Status>
-      <div className="section-row">
-        <h2 className="section-title">Quick actions</h2>
+      <div className="dashboard-range">
+        <h2 className="section-title">Sales</h2>
+        <Filters
+          choices={Object.keys(ranges)}
+          value={range}
+          onChange={(value) => setRange(value as Range)}
+        />
       </div>
-      <div className="quick-grid">
-        {(
-          [
-            ["Add product", Plus, "Product form"],
-            ["Scan barcode", ScanLine, "Barcode scanner"],
-            ["View reports", BarChart3, "Reports"],
-          ] as const
-        ).map(([title, Icon, to]) => (
-          <button className="quick-action" key={title} onClick={() => go(to)}>
-            <Icon className="quick-action-icon" size={18} />
-            <span className="quick-action-label">{title}</span>
-          </button>
-        ))}
-      </div>
-      <div className="section-row">
-        <h2 className="section-title">Sales & activity</h2>
-        <Button variant="ghost" size="sm" onClick={() => go("Orders")}>
-          All orders
-          <ArrowRight size={14} />
-        </Button>
-      </div>
-      <div className="dashboard-grid">
+      <div className="dashboard-grid" data-stale={sales.isPlaceholderData}>
         <section className="panel">
-          <div className="panel-heading">
-            <h3 className="panel-title">Sales, last 7 days</h3>
-          </div>
           <div className="panel-body">
-            <Status query={week}>
-              <SalesChart days={week.data?.data ?? []} />
+            <Status query={sales}>
+              {totals && (
+                <>
+                  <p className="chart-total">
+                    <strong>{money(totals.revenue)}</strong>
+                    <span>
+                      {change === null
+                        ? `${totals.orders} orders`
+                        : change === 0
+                          ? `Same as the previous ${range}`
+                          : `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on the previous ${range}`}
+                    </span>
+                  </p>
+                  <SalesChart days={sales.data?.data ?? []} from={totals.from} to={totals.to} />
+                </>
+              )}
             </Status>
           </div>
         </section>
         <section className="panel">
           <div className="panel-heading">
-            <h3 className="panel-title">Recent orders</h3>
+            <h3 className="panel-title">Top products</h3>
           </div>
-          <Status query={recent}>
+          <Status query={best}>
+            {best.data?.data.length ? (
+              <div className="rank-list">
+                {best.data.data.map((item) => (
+                  <button
+                    key={item.product_id}
+                    onClick={() => go("Product details", { id: item.product_id })}
+                  >
+                    <span>{item.product_name}</span>
+                    <strong>{item.quantity} sold</strong>
+                    <Meter value={item.quantity} total={most} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">No sales in this period.</div>
+            )}
+          </Status>
+        </section>
+      </div>
+    </>
+  );
+}
+
+export function Dashboard({ go }: ScreenProps) {
+  const summary = useApi<Summary>("/dashboard/summary");
+  const recent = useApi<Order[]>("/orders", { limit: 5, sort: "created_at", order: "desc" });
+  const week = { from: isoDaysAgo(6), to: isoDaysAgo(0) };
+  const weekSales = useApi<SalesDay[]>("/reports/sales", { ...week, group_by: "day", limit: 7 });
+  const allOrders = recent.data?.pagination?.total ?? 0;
+  const data = summary.data?.data;
+  const stocked = data ? data.products - data.low_stock : 0;
+  const alerts = data
+    ? ([
+        ["Expired", data.expired_batches, "batches", AlertCircle, "rose", "Expired"],
+        ["Out of stock", data.out_of_stock, "products", Boxes, "rose", "Out of stock"],
+        ["Running low", data.low_stock, "products", PackageSearch, "amber", "Low stock"],
+        [
+          `Expiring in ${data.near_expiry_days} days`,
+          data.near_expiry_batches,
+          "batches",
+          Clock3,
+          "amber",
+          "Near expiry",
+        ],
+      ] as const)
+    : [];
+  return (
+    <>
+      <section className="dashboard-hero">
+        <div>
+          <h1 className="page-title">{greeting()}</h1>
+          <p className="page-description">Here’s how your pharmacy is doing today.</p>
+        </div>
+        <div className="hero-actions">
+          <Button variant="outline" onClick={() => go("Barcode scanner")}>
+            <ScanLine size={16} />
+            Find by barcode
+          </Button>
+          <Button onClick={() => go("Product form")}>
+            <Plus size={16} />
+            Add product
+          </Button>
+        </div>
+      </section>
+      <Status query={summary}>
+        {data && (
+          <div className="stats-grid">
+            <Stat
+              title="Today’s sales"
+              value={money(data.today_sales_total)}
+              foot={`${data.today_sales_count} sold today`}
+              icon={BadgeIndianRupee}
+              onClick={() => go("Sales history")}
+            >
+              <MiniBars days={weekSales.data?.data ?? []} {...week} />
+            </Stat>
+            <Stat
+              title="Pending orders"
+              value={data.pending_orders}
+              foot={`of ${allOrders} orders`}
+              icon={ShoppingCart}
+              tone="amber"
+              onClick={() => go("Orders", { filter: "pending" })}
+            >
+              <Meter value={data.pending_orders} total={allOrders} tone="amber" />
+            </Stat>
+            <Stat
+              title="Approved orders"
+              value={data.approved_orders}
+              foot={`of ${allOrders} orders, ready to sell`}
+              icon={PackageCheck}
+              tone="teal"
+              onClick={() => go("Orders", { filter: "approved" })}
+            >
+              <Meter value={data.approved_orders} total={allOrders} tone="blue" />
+            </Stat>
+            <Stat
+              title="Products"
+              value={data.products}
+              foot={`${stocked} well stocked`}
+              icon={Pill}
+              onClick={() => go("Products")}
+            >
+              <Meter value={stocked} total={data.products} />
+            </Stat>
+          </div>
+        )}
+      </Status>
+      <SalesPanels go={go} />
+      <div className="dashboard-grid even">
+        <section className="panel">
+          <div className="panel-heading">
+            <h2 className="panel-title">Order status</h2>
+          </div>
+          <Status query={summary}>{data && <OrderStatus summary={data} go={go} />}</Status>
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
+            <h2 className="panel-title">Stock alerts</h2>
+          </div>
+          <Status query={summary}>
             <div className="data-list">
-              {recent.data?.data.length ? (
-                recent.data.data.map((order) => (
-                  <OrderRow key={order.order_id} order={order} go={go} />
-                ))
-              ) : (
-                <div className="empty-state">No orders yet.</div>
-              )}
+              {alerts.map(([label, count, unit, icon, tone, filter]) => (
+                <Row
+                  key={filter}
+                  icon={count ? icon : Check}
+                  tone={count ? tone : ""}
+                  name={label}
+                  end={count ? `${count} ${count === 1 ? unit.replace(/e?s$/, "") : unit}` : "None"}
+                  onClick={() => go("Inventory", { filter })}
+                />
+              ))}
             </div>
           </Status>
         </section>
       </div>
+      <section className="panel">
+        <div className="panel-heading">
+          <h2 className="panel-title">Recent orders</h2>
+          <Button variant="ghost" size="sm" onClick={() => go("Orders")}>
+            All orders
+            <ArrowRight size={14} />
+          </Button>
+        </div>
+        <Status query={recent}>
+          <div className="data-list">
+            {recent.data?.data.length ? (
+              recent.data.data.map((order) => (
+                <OrderRow key={order.order_id} order={order} go={go} />
+              ))
+            ) : (
+              <div className="empty-state">No orders yet.</div>
+            )}
+          </div>
+        </Status>
+      </section>
     </>
   );
 }
@@ -488,7 +559,7 @@ export function InvoiceView({ go, params }: ScreenProps) {
               <div className="mb-5 flex items-center gap-3">
                 <img src={appIcon} alt="" className="brand-logo" />
                 <div>
-                  <h2 className="panel-title">GreenShield Pharmacy</h2>
+                  <h2 className="panel-title">SKPharma</h2>
                   <div className="section-note">Tax invoice</div>
                 </div>
               </div>
@@ -580,9 +651,6 @@ export function SalesHistory({ go }: ScreenProps) {
   );
 }
 
-const ranges = { "7 days": 6, "30 days": 29, "90 days": 89 } as const;
-type Range = keyof typeof ranges;
-
 export function Reports({ go }: ScreenProps) {
   const [range, setRange] = useState<Range>("30 days");
   const window_ = { from: isoDaysAgo(ranges[range]), to: isoDaysAgo(0) };
@@ -593,14 +661,7 @@ export function Reports({ go }: ScreenProps) {
     order: "desc",
     limit: 100,
   });
-  const week = useApi<SalesDay[]>("/reports/sales", {
-    from: isoDaysAgo(6),
-    to: isoDaysAgo(0),
-    group_by: "day",
-    limit: 7,
-  });
-  const summary = report.data?.summary as
-    { orders: number; quantity: number; revenue: number } | undefined;
+  const summary = report.data?.summary as SalesTotals | undefined;
   return (
     <>
       <Heading
@@ -632,10 +693,12 @@ export function Reports({ go }: ScreenProps) {
         )}
         <section className="panel mb-4">
           <div className="panel-heading">
-            <h2 className="panel-title">Last 7 days</h2>
+            <h2 className="panel-title">Revenue by day</h2>
           </div>
           <div className="panel-body">
-            <SalesChart days={week.data?.data ?? []} />
+            {summary && (
+              <SalesChart days={report.data?.data ?? []} from={summary.from} to={summary.to} />
+            )}
           </div>
         </section>
         <section className="panel">

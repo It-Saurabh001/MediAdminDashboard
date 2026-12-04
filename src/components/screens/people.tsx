@@ -26,6 +26,7 @@ import {
   type Supplier,
 } from "@/lib/api";
 import {
+  Avatar,
   DataForm,
   Fields,
   Filters,
@@ -75,6 +76,9 @@ const menuGroups: {
   },
 ];
 
+/** Wide screens show these in the top bar instead. */
+const inTopbar = new Set<Screen>(["Customers", "Suppliers", "Reports"]);
+
 export function MoreMenu({ go }: ScreenProps) {
   return (
     <>
@@ -87,7 +91,12 @@ export function MoreMenu({ go }: ScreenProps) {
             </div>
             <div className="menu-grid">
               {group.items.map(({ label, subtitle, icon: Icon }) => (
-                <button className="menu-link" key={label} onClick={() => go(label)}>
+                <button
+                  className="menu-link"
+                  data-in-topbar={inTopbar.has(label)}
+                  key={label}
+                  onClick={() => go(label)}
+                >
                   <span className="menu-link-icon">
                     <Icon size={17} />
                   </span>
@@ -392,6 +401,7 @@ export function AdminForm({ go, params, notify }: ScreenProps) {
   const fields: FieldSpec[] = [
     { name: "name", label: "Full name", required: true, value: admin?.name },
     { name: "phone_number", label: "Phone number", type: "tel", value: admin?.phone_number },
+    { name: "image", label: "Profile photo", type: "file" },
     ...(params.id
       ? []
       : [
@@ -592,9 +602,14 @@ export function Profile({ go, params, notify, onLogout }: ScreenProps & { onLogo
         <div className="panel-body detail-card">
           <Status query={query}>
             {admin && (
+              <div className="profile-head">
+                <Avatar name={admin.name} image={admin.image_url} />
+                <h2 className="detail-title">{admin.name}</h2>
+              </div>
+            )}
+            {admin && (
               <Fields
                 items={[
-                  ["Name", admin.name],
                   ["Email address", admin.email],
                   ["Phone", admin.phone_number],
                   ["Role", admin.is_owner ? "Owner" : admin.role],
@@ -627,7 +642,7 @@ export function Settings({ go }: ScreenProps) {
           <Status query={health}>
             <Fields
               items={[
-                ["App", "GreenShield Pharmacy Admin 1.4.0"],
+                ["App", "SKPharma Admin 1.4.0"],
                 ["API version", health.data?.data.api_version],
                 ["Server", "Connected"],
                 ["Appearance", "System"],

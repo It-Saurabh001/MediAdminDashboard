@@ -277,6 +277,7 @@ export type Admin = {
   name: string;
   email: string;
   phone_number: string | null;
+  image_url: string | null;
   role: string;
   is_active: boolean;
   is_approved: boolean;

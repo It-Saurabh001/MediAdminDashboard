@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   ClipboardList,
   LayoutDashboard,
   MoreHorizontal,
   Pill,
-  UserRound,
+  Truck,
+  Users,
   Warehouse,
   X,
   type LucideIcon,
@@ -47,19 +49,26 @@ import {
   SupplierForm,
   SupplierList,
 } from "@/components/screens/people";
-import type { Go, Params, Screen, ScreenProps } from "@/components/screens/shared";
-import { getSession, logout, onSessionLost } from "@/lib/api";
+import {
+  Avatar,
+  useApi,
+  type Go,
+  type Params,
+  type Screen,
+  type ScreenProps,
+} from "@/components/screens/shared";
+import { getSession, logout, onSessionLost, type Admin } from "@/lib/api";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "GreenShield Pharmacy Admin | Stock, Orders & Sales" },
+      { title: "SKPharma Admin | Stock, Orders & Sales" },
       {
         name: "description",
         content:
           "A mobile-friendly pharmacy administration workspace for products, orders, stock, and sales.",
       },
-      { property: "og:title", content: "GreenShield Pharmacy Admin" },
+      { property: "og:title", content: "SKPharma Admin" },
       {
         property: "og:description",
         content:
@@ -73,6 +82,7 @@ export const Route = createFileRoute("/")({
 });
 
 type MainTab = "Dashboard" | "Products" | "Orders" | "Inventory" | "More";
+type TopTab = MainTab | "Customers" | "Suppliers" | "Reports";
 
 const bottomTabs: { name: MainTab; icon: LucideIcon }[] = [
   { name: "Dashboard", icon: LayoutDashboard },
@@ -81,6 +91,30 @@ const bottomTabs: { name: MainTab; icon: LucideIcon }[] = [
   { name: "Inventory", icon: Warehouse },
   { name: "More", icon: MoreHorizontal },
 ];
+
+const topTabs: { name: TopTab; icon: LucideIcon; wideOnly?: boolean }[] = [
+  ...bottomTabs.slice(0, 4),
+  { name: "Customers", icon: Users, wideOnly: true },
+  { name: "Suppliers", icon: Truck, wideOnly: true },
+  { name: "Reports", icon: BarChart3, wideOnly: true },
+  ...bottomTabs.slice(4),
+];
+
+/** The tab that stays highlighted on a screen opened from it. */
+const parentTab: Partial<Record<Screen, TopTab>> = {
+  "Product details": "Products",
+  "Product form": "Products",
+  "Barcode scanner": "Products",
+  Batches: "Products",
+  "Stock purchase": "Products",
+  "Stock adjustment": "Products",
+  "Stock movements": "Products",
+  "Order details": "Orders",
+  Invoice: "Orders",
+  "Customer details": "Customers",
+  "Supplier form": "Suppliers",
+  "Top products": "Reports",
+};
 
 const screens: Record<Exclude<Screen, "My profile">, ComponentType<ScreenProps>> = {
   Dashboard,
@@ -113,6 +147,21 @@ const screens: Record<Exclude<Screen, "My profile">, ComponentType<ScreenProps>>
 
 const isAuthScreen = (screen: Screen | AuthScreen): screen is AuthScreen =>
   (authScreens as readonly string[]).includes(screen);
+
+function ProfileButton({ onClick }: { onClick: () => void }) {
+  const id = getSession()?.account_id;
+  const admin = useApi<Admin>(`/admins/${id}`, undefined, Boolean(id)).data?.data;
+  return (
+    <button
+      className="profile-button"
+      aria-label="My profile"
+      title={admin?.name}
+      onClick={onClick}
+    >
+      <Avatar name={admin?.name ?? ""} image={admin?.image_url} />
+    </button>
+  );
+}
 
 function PharmacyApp() {
   const client = useQueryClient();
@@ -165,7 +214,9 @@ function PharmacyApp() {
     );
   }
 
-  const activeTab: MainTab = bottomTabs.find((tab) => tab.name === screen)?.name ?? "More";
+  const activeTab: TopTab =
+    topTabs.find((tab) => tab.name === screen)?.name ?? parentTab[screen] ?? "More";
+  const activeBottomTab = bottomTabs.find((tab) => tab.name === activeTab)?.name ?? "More";
   const props: ScreenProps = { go, params, notify: setNotice };
   const Current = screen === "My profile" ? null : screens[screen];
 
@@ -173,23 +224,24 @@ function PharmacyApp() {
     <div className="app-shell">
       <header className="app-header">
         <div className="brand-lockup">
-          <img src={appIcon} alt="GreenShield Pharmacy" className="brand-logo" />
+          <img src={appIcon} alt="SKPharma" className="brand-logo" />
           <div>
-            <div className="brand-name">GreenShield</div>
-            <div className="brand-subtitle">PHARMACY ADMIN</div>
+            <div className="brand-name">SKPharma</div>
+            <div className="brand-subtitle">Admin</div>
           </div>
         </div>
         <nav className="top-nav" aria-label="Workspace">
-          {bottomTabs.map(({ name, icon: Icon }) => (
+          {topTabs.map(({ name, icon: Icon, wideOnly }) => (
             <Button
               key={name}
               variant="ghost"
               className="nav-button"
               data-active={activeTab === name}
+              data-wide-only={wideOnly}
               onClick={() => show(name)}
               aria-current={activeTab === name ? "page" : undefined}
             >
-              <Icon size={17} />
+              <Icon size={15} />
               <span>{name}</span>
             </Button>
           ))}
@@ -197,20 +249,12 @@ function PharmacyApp() {
         <div className="header-actions">
           <span className="header-date">
             {new Date().toLocaleDateString("en-IN", {
-              weekday: "long",
+              weekday: "short",
               day: "numeric",
-              month: "long",
-              year: "numeric",
+              month: "short",
             })}
           </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="My profile"
-            onClick={() => show("My profile")}
-          >
-            <UserRound size={18} />
-          </Button>
+          <ProfileButton onClick={() => show("My profile")} />
         </div>
       </header>
 
@@ -246,9 +290,9 @@ function PharmacyApp() {
           <button
             key={name}
             className="bottom-nav-button"
-            data-active={activeTab === name}
+            data-active={activeBottomTab === name}
             onClick={() => show(name)}
-            aria-current={activeTab === name ? "page" : undefined}
+            aria-current={activeBottomTab === name ? "page" : undefined}
           >
             <Icon />
             <span>{name}</span>
