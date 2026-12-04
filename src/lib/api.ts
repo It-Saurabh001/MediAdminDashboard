@@ -2,7 +2,7 @@
 // so the backend's CORS_ORIGINS must list this site's origin.
 
 const BASE = `${(import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:5000").replace(/\/+$/, "")}/api/v1`;
-const SESSION_KEY = "greenshield.session";
+const SESSION_KEY = "skpharma.session";
 
 export type Session = { access_token: string; refresh_token: string; account_id: string };
 export type Pagination = { limit: number; offset: number; total: number };

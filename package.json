@@ -1,5 +1,5 @@
 {
-  "name": "tanstack_start_ts",
+  "name": "skpharma-admin",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -36,7 +36,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@lovable.dev/vite-tanstack-config": "2.27.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.7",

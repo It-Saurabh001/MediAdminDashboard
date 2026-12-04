@@ -1,26 +1,17 @@
-# Pill And Palette
+# SKPharma Admin
 
-generate all the screens with most ui colors and designs for pharmacy for mobile application use this logo and color code in whole project looks similar
+Web dashboard for pharmacy admins: products, stock, orders, customers, suppliers and sales reports.
 
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://pill-and-palette.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/d513e6f8-4aa0-4ea8-93bb-ab8c73d47934).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+**Live app**: https://dash.vatss.workers.dev
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+You need Node.js and npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
+cp .env.example .env.local   # then fill in the values
 npm run dev
 ```
+
+The app opens at http://localhost:8080. The backend's `CORS_ORIGINS` must include that address.

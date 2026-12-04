@@ -21,10 +21,6 @@
 !.prettierignore
 !.env.example
 
-# --- Lovable project link ---
-!.lovable/
-!.lovable/project.json
-
 # --- Web app source ---
 !src/
 !src/**
